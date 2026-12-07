@@ -287,3 +287,59 @@ def size_matched_shuffled_splits(
         folds.append((train_idx, test_idx))
     logger.debug("size_matched_shuffled_splits (P6S): n=%d n_folds=%d seed=%d", n, n_folds, seed)
     return folds
+
+
+def purged_kfold_splits(index_or_df, n_folds: int, horizon: int, embargo: int | None = None) -> list[tuple[np.ndarray, np.ndarray]]:
+    """Purged K-fold with embargo (financial machine learning): contiguous test folds, and the training rows are all
+    other rows except those within `horizon` before the test fold (purge) and `embargo` rows after it.
+
+    The training set contains rows AFTER the test fold, so the scheme is not causal; the purge and embargo only remove
+    the rows whose targets or features overlap the test window.
+    """
+    n = _resolve_n(index_or_df)
+    emb = horizon if embargo is None else embargo
+    edges = np.linspace(0, n, n_folds + 1).astype(int)
+    folds = []
+    for i in range(n_folds):
+        a, b = edges[i], edges[i + 1]
+        test = np.arange(a, b)
+        lo, hi = max(0, a - horizon), min(n, b + emb)
+        train = np.concatenate([np.arange(0, lo), np.arange(hi, n)])
+        if len(train) and len(test):
+            folds.append((train, test))
+    return folds
+
+
+def monte_carlo_forward_splits(index_or_df, n_repeats: int, horizon: int, test_frac: float = 0.15, seed: int = 0) -> list[tuple[np.ndarray, np.ndarray]]:
+    """Monte Carlo cross-validation with random forecast origins: train on everything before the origin (minus a purge gap),
+    test on the next block. Causal, with random rather than regular origins."""
+    n = _resolve_n(index_or_df)
+    rng = default_rng(seed)
+    w = max(int(test_frac * n), 1)
+    folds = []
+    for _ in range(n_repeats):
+        origin = int(rng.integers(int(0.4 * n), max(int(0.4 * n) + 1, n - w)))
+        train = np.arange(0, max(origin - horizon, 1))
+        test = np.arange(origin, min(origin + w, n))
+        folds.append((train, test))
+    return folds
+
+
+def combinatorial_purged_splits(index_or_df, n_groups: int, k_test: int, horizon: int) -> list[tuple[np.ndarray, np.ndarray]]:
+    """Combinatorial purged cross-validation: the series is cut into `n_groups` contiguous groups, every combination of
+    `k_test` groups is a test set, and training rows within `horizon` before or after any test group are purged."""
+    from itertools import combinations
+
+    n = _resolve_n(index_or_df)
+    edges = np.linspace(0, n, n_groups + 1).astype(int)
+    folds = []
+    for combo in combinations(range(n_groups), k_test):
+        test = np.concatenate([np.arange(edges[g], edges[g + 1]) for g in combo])
+        mask = np.ones(n, dtype=bool)
+        mask[test] = False
+        for g in combo:
+            mask[max(0, edges[g] - horizon) : min(n, edges[g + 1] + horizon)] = False
+        train = np.flatnonzero(mask)
+        if len(train) and len(test):
+            folds.append((train, test))
+    return folds
