@@ -106,3 +106,26 @@ def test_size_matched_shuffled_splits_match_blocked_sizes_and_are_disjoint():
     assert all((a[0] == b[0]).all() and (a[1] == b[1]).all() for a, b in zip(matched, again))
     other = size_matched_shuffled_splits(n, n_folds=5, horizon=horizon, seed=4)
     assert not all((a[1] == b[1]).all() for a, b in zip(matched, other))
+
+
+def test_new_validation_scheme_splitters_respect_purge_and_disjointness():
+    import numpy as np
+
+    from sdg_leakage_audit.protocols.splitters import (
+        combinatorial_purged_splits,
+        monte_carlo_forward_splits,
+        purged_kfold_splits,
+    )
+
+    n, h = 800, 6
+    for tr, te in purged_kfold_splits(n, 5, h):
+        assert len(np.intersect1d(tr, te)) == 0
+        assert np.abs(tr[:, None] - te[None, :]).min() > h  # purge before and embargo after the test fold
+    for tr, te in combinatorial_purged_splits(n, 5, 2, h):
+        assert len(np.intersect1d(tr, te)) == 0 and len(te) == 2 * (n // 5)
+        assert np.abs(tr[:, None] - te[None, :]).min() > h
+    folds = monte_carlo_forward_splits(n, 5, h, seed=3)
+    assert len(folds) == 5
+    for tr, te in folds:
+        assert tr.max() + h <= te.min()  # causal with a purge gap
+    assert [f[1][0] for f in folds] != [f[1][0] for f in monte_carlo_forward_splits(n, 5, h, seed=4)]
