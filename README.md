@@ -61,6 +61,7 @@ Known confounds (test-period difficulty for P1/P6, training-set size for P6) are
 - **Leakage ceiling** (`src/sdg_leakage_audit/audit/theory.py`): closed-form upper bound on the optimism of interleaved validation of a stationary
   linear Gaussian series (interpolation versus h-step prediction error).
 - **Ground-truth simulation** (`scripts/synthetic_groundtruth.py`, `scripts/analyze_synthetic.py`): protocols evaluated against the true future error on simulated series
+- **Validation-scheme comparison** (`scripts/synthetic_schemes.py`, `scripts/real_schemes.py`, `scripts/refit_truth.py`, then `scripts/analyze_schemes.py`): nine schemes (hold-out, expanding, sliding, random origins, purged K-fold, combinatorial purged, random, shuffled and size-matched CV) compared by bias, model selection and regret against later data. Use `--n-jobs 3` on a 16 GB machine; summary in `results/final/SCHEMES_SUMMARY.md`.
   (`results/synthetic/`); `scripts/analyze_theory_real.py` compares the ceiling with the real datasets.
 - **Static detectors** (`src/sdg_leakage_audit/audit/static.py`) and **prevalence audit** of public Python forecasting projects (`scripts/prevalence_audit.py`
   with subcommands `collect`, `scan`, `summarize`; aggregate results in `results/prevalence/`, repositories reported by anonymised identifiers only).
